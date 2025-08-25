@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Products • ShopEasy</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <header id="site-header"></header>
+  <main class="container">
+    <h1>Products</h1>
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="Search products..." />
+      <select id="categoryFilter">
+        <option value="all">All Categories</option>
+      </select>
+      <select id="sort">
+        <option value="relevance">Sort by Relevance</option>
+        <option value="price-asc">Price: Low to High</option>
+        <option value="price-desc">Price: High to Low</option>
+      </select>
+    </div>
+    <div id="productGrid" class="grid"></div>
+  </main>
+  <footer id="site-footer"></footer>
+  <script type="module" src="/js/pages/products.js"></script>
+</body>
+</html>
