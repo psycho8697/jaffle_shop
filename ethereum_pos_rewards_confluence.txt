@@ -1,0 +1,667 @@
+h1. Ethereum Proof-of-Stake: Rewards and Penalties
+
+h2. Overview
+
+Ethereum's Proof-of-Stake (PoS) consensus mechanism incentivizes validators to act honestly and participate actively in securing the network through a sophisticated system of rewards and penalties. This document provides a comprehensive overview of how rewards and penalties work in Ethereum's PoS system, based on the implementation in Prysm.
+
+h2. Table of Contents
+
+# Core Concepts
+# Base Reward System
+# Attestation Rewards
+# Proposer Rewards
+# Penalty Types
+# Slashing Mechanisms
+# Inactivity Penalties
+# Implementation Details
+# Network Parameters
+# Best Practices
+
+h2. Core Concepts
+
+h3. Validator Roles
+* *Attesters*: Vote on the validity of blocks and the state of the chain
+* *Proposers*: Create and propose new blocks
+* *Sync Committee Members*: Provide light client support (Altair and later)
+
+h3. Key Metrics
+* *Effective Balance*: The amount of ETH that counts toward rewards/penalties (capped at 32 ETH)
+* *Active Balance*: Total stake of all active validators
+* *Base Reward*: Foundation for all reward calculations
+
+h2. Base Reward System
+
+The base reward is the fundamental unit for calculating all validator rewards and penalties. It's calculated using the following formula:
+
+h3. Base Reward Formula
+
+{code}
+Base Reward = (Validator Effective Balance × Base Reward Factor) / (√(Total Active Balance) × Base Rewards Per Epoch)
+{code}
+
+*Mathematical Notation:*
+{code}
+BaseReward = (EffectiveBalance × BaseRewardFactor) / (√(TotalActiveBalance) × BaseRewardsPerEpoch)
+{code}
+
+Where:
+* {{BaseReward}} = Base reward (in Gwei)
+* {{EffectiveBalance}} = Validator effective balance (in Gwei)
+* {{BaseRewardFactor}} = 64
+* {{TotalActiveBalance}} = Total active balance (in Gwei)
+* {{BaseRewardsPerEpoch}} = 4
+
+h3. Key Parameters
+* *BaseRewardFactor*: 64 (constant multiplier)
+* *BaseRewardsPerEpoch*: 4 (number of base rewards per epoch)
+* *EffectiveBalanceIncrement*: 1,000,000,000 Gwei (1 ETH)
+* *Maximum Effective Balance*: 32 ETH (32,000,000,000 Gwei)
+
+h3. Detailed Example Calculation
+
+*Scenario*: A validator with 32 ETH effective balance in a network with 1,000,000 ETH total active balance
+
+*Step-by-step calculation (using Gwei consistently):*
+# EffectiveBalance = 32 ETH = 32 × 10^9 = 32,000,000,000 Gwei
+# TotalActiveBalance = 1,000,000 ETH = 1,000,000 × 10^9 = 1,000,000,000,000,000 Gwei
+# √(TotalActiveBalance) = √(1,000,000,000,000,000) = 31,622,776.60168379
+# Numerator = EffectiveBalance × BaseRewardFactor = 32,000,000,000 × 64 = 2,048,000,000,000
+# Denominator = √(TotalActiveBalance) × BaseRewardsPerEpoch = 31,622,776.60168379 × 4 = 126,491,106.40673516
+# BaseReward = Numerator / Denominator = 2,048,000,000,000 / 126,491,106.40673516 ≈ 16,190.86 Gwei
+# Convert to ETH: 16,190.86 Gwei / 10^9 = 0.00001619086 ETH
+
+*Note*: The simplified calculation using ETH units gives a different result:
+* BaseReward = (32 × 64) / (√1,000,000 × 4) = 2,048 / 4,000 = 0.512 ETH
+* This is correct when using ETH units, but the actual implementation uses Gwei units
+
+h3. Base Reward Per Increment Formula
+
+For validators with different effective balances:
+
+{code}
+BaseRewardPerIncrement = (BaseRewardFactor × 1 Gwei) / (√(TotalActiveBalance) × BaseRewardsPerEpoch)
+{code}
+
+*Example with 1 ETH validator:*
+* EffectiveBalance = 1 ETH = 1,000,000,000 Gwei
+* BaseReward = 1,000,000,000 × 16,190.86 / 32,000,000,000 = 0.506 Gwei = 0.000000506 ETH
+
+h2. Attestation Rewards
+
+Validators earn rewards for participating in three types of attestations:
+
+h3. 1. Source Attestation (TimelySource)
+* *TimelySourceWeight*: 14/64 of total rewards
+* *Purpose*: Vote on the correct source checkpoint
+* *Reward*: Depends on inclusion distance and participation rate
+
+h3. 2. Target Attestation (TimelyTarget)
+* *TimelyTargetWeight*: 26/64 of total rewards
+* *Purpose*: Vote on the correct target checkpoint
+* *Reward*: Most significant component of attestation rewards
+
+h3. 3. Head Attestation (TimelyHead)
+* *TimelyHeadWeight*: 14/64 of total rewards
+* *Purpose*: Vote on the correct block head
+* *Reward*: Ensures validators follow the canonical chain
+
+h3. Attestation Reward Formulas
+
+h4. Source Reward Formula
+{code}
+SourceReward = (BaseReward × TimelySourceWeight) / WeightDenominator
+{code}
+
+*Detailed calculation:*
+{code}
+SourceReward = BaseReward × (14/64) × ParticipationRate
+{code}
+
+h4. Target Reward Formula
+{code}
+TargetReward = (BaseReward × TimelyTargetWeight) / WeightDenominator
+{code}
+
+*Detailed calculation:*
+{code}
+TargetReward = BaseReward × (26/64) × ParticipationRate
+{code}
+
+h4. Head Reward Formula
+{code}
+HeadReward = (BaseReward × TimelyHeadWeight) / WeightDenominator
+{code}
+
+*Detailed calculation:*
+{code}
+HeadReward = BaseReward × (14/64) × ParticipationRate
+{code}
+
+h3. Complete Attestation Reward Calculation
+
+*Mathematical Formula:*
+{code}
+TotalAttestationReward = Σ(BaseReward × Weight × ParticipationRate) / WeightDenominator
+{code}
+
+Where:
+* {{Weight}} = 14 for source, 26 for target, 14 for head
+* {{WeightDenominator}} = 64
+* {{ParticipationRate}} = (AttestingBalance / TotalActiveBalance)
+
+h3. Detailed Example
+
+*Scenario*: A validator with 32 ETH effective balance in a network with 1,000,000 ETH total active balance and 95% participation rate
+
+*Given:*
+* BaseReward = 16,190.86 Gwei = 0.00001619086 ETH
+* ParticipationRate = 0.95
+* WeightDenominator = 64
+
+*Calculations:*
+# *SourceReward* = 16,190.86 × (14/64) × 0.95 = 3,365.89 Gwei = 0.00000336589 ETH
+# *TargetReward* = 16,190.86 × (26/64) × 0.95 = 6,250.65 Gwei = 0.00000625065 ETH
+# *HeadReward* = 16,190.86 × (14/64) × 0.95 = 3,365.89 Gwei = 0.00000336589 ETH
+
+*TotalAttestationReward* = 12,982.43 Gwei = 0.00001298243 ETH
+
+h3. Inclusion Distance Impact
+
+*Formula for inclusion distance penalty:*
+{code}
+InclusionReward = MaxAttesterReward / InclusionDistance
+{code}
+
+Where:
+* {{MaxAttesterReward}} = BaseReward - ProposerReward
+* {{ProposerReward}} = BaseReward / ProposerRewardQuotient (8)
+
+*Example with inclusion distance of 2:*
+* ProposerReward = 16,190.86 / 8 = 2,023.86 Gwei = 0.00000202386 ETH
+* MaxAttesterReward = 16,190.86 - 2,023.86 = 14,167.00 Gwei = 0.00001416700 ETH
+* InclusionReward = 14,167.00 / 2 = 7,083.50 Gwei = 0.00000708350 ETH
+
+h3. Attestation Reward Calculation (Code Implementation)
+
+{code:go}
+// Source reward calculation
+if v.IsPrevEpochAttester && !v.IsSlashed {
+    proposerReward := br / params.BeaconConfig().ProposerRewardQuotient
+    maxAttesterReward := br - proposerReward
+    r += maxAttesterReward / uint64(v.InclusionDistance)
+    
+    if helpers.IsInInactivityLeak(prevEpoch, finalizedEpoch) {
+        r += br  // Full compensation during inactivity leak
+    } else {
+        rewardNumerator := br * (pBal.PrevEpochAttested / effectiveBalanceIncrement)
+        r += rewardNumerator / currentEpochBalance
+    }
+} else {
+    p += br  // Penalty for not attesting
+}
+{code}
+
+h2. Proposer Rewards
+
+Block proposers receive additional rewards for including attestations in their blocks:
+
+h3. Proposer Reward Structure
+* *ProposerWeight*: 8/64 of total rewards
+* *Inclusion Reward*: Based on how quickly attestations are included
+* *Source*: 1/8 of each attestation's base reward
+
+h3. Proposer Reward Formulas
+
+h4. Basic Proposer Reward Formula
+{code}
+ProposerReward = BaseReward / ProposerRewardQuotient
+{code}
+
+Where:
+* {{ProposerRewardQuotient}} = 8
+
+h4. Per Attestation Proposer Reward
+{code}
+PerAttestationProposerReward = (EffectiveBalance × BaseRewardFactor) / (√(TotalActiveBalance) × BaseRewardsPerEpoch × ProposerRewardQuotient)
+{code}
+
+*Simplified:*
+{code}
+PerAttestationProposerReward = BaseReward / 8
+{code}
+
+h4. Total Proposer Reward
+{code}
+TotalProposerReward = Σ(PerAttestationProposerReward) for all included attestations
+{code}
+
+h3. Detailed Example
+
+*Scenario*: A proposer includes 100 attestations in their block, each from a 32 ETH validator
+
+*Given:*
+* Number of attestations = 100
+* BaseReward per validator = 16,190.86 Gwei = 0.00001619086 ETH
+* ProposerRewardQuotient = 8
+
+*Calculation:*
+# *PerAttestationProposerReward* = 16,190.86 / 8 = 2,023.86 Gwei = 0.00000202386 ETH
+# *TotalProposerReward* = 100 × 2,023.86 = 202,386 Gwei = 0.000202386 ETH
+
+h3. Proposer Reward Calculation (Code Implementation)
+
+{code:go}
+// Proposer reward for including attestations
+if v.IsPrevEpochAttester && !v.IsSlashed {
+    vBalance := v.CurrentEpochEffectiveBalance
+    baseReward := vBalance * baseRewardFactor / balanceSqrt / baseRewardsPerEpoch
+    proposerReward := baseReward / proposerRewardQuotient
+    rewards[v.ProposerIndex] += proposerReward
+}
+{code}
+
+h3. Proposer Reward Timing
+
+*Inclusion Distance Impact:*
+* *Slot 0*: Full proposer reward
+* *Slot 1*: Full proposer reward  
+* *Slot 2+*: Full proposer reward (no penalty for proposer)
+
+*Note*: The proposer always receives the full reward regardless of when they include the attestation, but the attester's reward decreases with inclusion distance.
+
+h2. Penalty Types
+
+h3. 1. Attestation Penalties
+Validators are penalized for:
+* *Missing Attestations*: Full base reward penalty
+* *Late Attestations*: Reduced rewards based on inclusion distance
+* *Wrong Votes*: Penalties for voting on incorrect checkpoints
+
+h4. Attestation Penalty Formulas
+
+*Missing Attestation Penalty:*
+{code}
+MissingAttestationPenalty = BaseReward
+{code}
+
+*Late Attestation Penalty:*
+{code}
+LateAttestationPenalty = BaseReward × (1 - 1/InclusionDistance)
+{code}
+
+*Wrong Vote Penalty:*
+{code}
+WrongVotePenalty = BaseReward × (1 - ParticipationRate)
+{code}
+
+h3. 2. Inactivity Penalties
+During network instability (inactivity leak):
+
+h4. Inactivity Penalty Formulas
+
+*Base Inactivity Penalty:*
+{code}
+BaseInactivityPenalty = (BaseRewardsPerEpoch × BaseReward) - ProposerReward
+{code}
+
+*Additional Inactivity Penalty:*
+{code}
+AdditionalInactivityPenalty = ValidatorBalance × FinalityDelay / InactivityPenaltyQuotient
+{code}
+
+*Total Inactivity Penalty:*
+{code}
+TotalInactivityPenalty = BaseInactivityPenalty + AdditionalInactivityPenalty
+{code}
+
+h4. Detailed Example
+
+*Scenario*: Network in inactivity leak for 10 epochs, validator with 32 ETH balance
+
+*Given:*
+* BaseReward = 0.512 ETH
+* BaseRewardsPerEpoch = 4
+* ProposerReward = 0.512 / 8 = 0.064 ETH
+* FinalityDelay = 10 epochs
+* InactivityPenaltyQuotient = 16,777,216 (Bellatrix)
+
+*Calculations:*
+# *BaseInactivityPenalty* = (4 × 0.512) - 0.064 = 1.984 ETH
+# *AdditionalInactivityPenalty* = 32 × 10 / 16,777,216 = 0.000019 ETH
+# *TotalInactivityPenalty* = 1.984 + 0.000019 = 1.984019 ETH
+
+h3. 3. Slashing Penalties
+The most severe penalties for malicious behavior:
+
+h4. Slashing Conditions
+* *Double Signing*: Signing two different blocks at the same slot
+* *Surround Voting*: Voting for conflicting checkpoints
+
+h4. Slashing Penalty Formulas
+
+*Immediate Slashing Penalty:*
+{code}
+ImmediateSlashingPenalty = EffectiveBalance / SlashingQuotient
+{code}
+
+*Proportional Slashing Penalty:*
+{code}
+ProportionalSlashingPenalty = (EffectiveBalance / EffectiveBalanceIncrement) × MinSlashing / TotalBalance × EffectiveBalanceIncrement
+{code}
+
+*Total Slashing Penalty:*
+{code}
+TotalSlashingPenalty = ImmediateSlashingPenalty + ProportionalSlashingPenalty
+{code}
+
+h4. Slashing Penalty Example
+
+*Scenario*: Validator with 32 ETH slashed during Bellatrix era
+
+*Given:*
+* EffectiveBalance = 32 ETH = 32,000,000,000 Gwei
+* SlashingQuotient (Bellatrix) = 32
+* ProportionalSlashingMultiplier = 3
+* TotalSlashings = 1,000 ETH
+* TotalActiveBalance = 1,000,000 ETH
+
+*Calculations:*
+# *ImmediateSlashingPenalty* = 32,000,000,000 / 32 = 1,000,000,000 Gwei = 1 ETH
+# *MinSlashing* = min(1,000 × 3, 1,000,000) = 3,000 ETH
+# *ProportionalSlashingPenalty* = (32 / 1) × 3,000 / 1,000,000 × 1 = 0.096 ETH
+# *TotalSlashingPenalty* = 1 + 0.096 = 1.096 ETH
+
+h4. Slashing Penalty Calculation (Code Implementation)
+
+{code:go}
+// Immediate slashing penalty
+slashingPenalty := validator.EffectiveBalance / slashingQuotient
+
+// Proportional slashing penalty (applied later)
+penalty := (validator.EffectiveBalance / increment) * minSlashing / totalBalance * increment
+{code}
+
+h2. Slashing Mechanisms
+
+h3. Slashing Parameters by Network Version
+
+|| Version || Min Slashing Quotient || Proportional Multiplier || Whistleblower Quotient ||
+| Phase 0 | 32 | 3 | 512 |
+| Altair | 64 | 2 | 512 |
+| Bellatrix | 32 | 3 | 512 |
+| Electra | 32 | 3 | 512 |
+
+h3. Slashing Process
+# *Detection*: Validator behavior is monitored
+# *Immediate Penalty*: Applied when slashing occurs
+# *Proportional Penalty*: Applied after delay period
+# *Whistleblower Reward*: 1/8 of slashing penalty goes to proposer
+
+h3. Whistleblower Rewards
+
+h4. Whistleblower Reward Formulas
+
+*Whistleblower Reward:*
+{code}
+WhistleblowerReward = SlashingPenalty / WhistleblowerRewardQuotient
+{code}
+
+*Proposer Reward (from slashing):*
+{code}
+ProposerReward = SlashingPenalty / ProposerRewardQuotient
+{code}
+
+*Net Whistleblower Reward:*
+{code}
+NetWhistleblowerReward = WhistleblowerReward - ProposerReward
+{code}
+
+h4. Whistleblower Reward Example
+
+*Scenario*: 32 ETH validator slashed, proposer reports the slashing
+
+*Given:*
+* SlashingPenalty = 1 ETH
+* WhistleblowerRewardQuotient = 512
+* ProposerRewardQuotient = 8
+
+*Calculations:*
+# *WhistleblowerReward* = 1 / 512 = 0.001953125 ETH
+# *ProposerReward* = 1 / 8 = 0.125 ETH
+# *NetWhistleblowerReward* = 0.001953125 - 0.125 = -0.123046875 ETH
+
+*Note*: The proposer gets more than the whistleblower in this case, which is by design.
+
+h4. Whistleblower Rewards (Code Implementation)
+
+{code:go}
+whistleblowerReward := slashingPenalty / whistleblowerRewardQuotient
+proposerReward := slashingPenalty / proposerRewardQuotient
+// Whistleblower gets: whistleblowerReward - proposerReward
+{code}
+
+h2. Inactivity Penalties
+
+h3. Inactivity Leak Conditions
+* Network fails to finalize for 4+ epochs
+* Less than 2/3 of validators are participating
+
+h3. Inactivity Penalty Formulas
+
+h4. Base Inactivity Penalty
+{code}
+Base Inactivity Penalty = (Base Rewards Per Epoch × Base Reward) - Proposer Reward
+{code}
+
+h4. Additional Inactivity Penalty
+{code}
+Additional Inactivity Penalty = Validator Balance × Finality Delay / Inactivity Penalty Quotient
+{code}
+
+h4. Total Inactivity Penalty
+{code}
+Total Inactivity Penalty = Base Inactivity Penalty + Additional Inactivity Penalty
+{code}
+
+h3. Detailed Inactivity Penalty Example
+
+*Scenario*: Network in inactivity leak for 20 epochs, validator with 32 ETH balance
+
+*Given:*
+* Base Reward = 0.512 ETH
+* Base Rewards Per Epoch = 4
+* Proposer Reward = 0.512 / 8 = 0.064 ETH
+* Finality Delay = 20 epochs
+* Inactivity Penalty Quotient (Bellatrix) = 16,777,216
+
+*Calculations:*
+# *Base Inactivity Penalty* = (4 × 0.512) - 0.064 = 1.984 ETH
+# *Additional Inactivity Penalty* = 32 × 20 / 16,777,216 = 0.000038 ETH
+# *Total Inactivity Penalty* = 1.984 + 0.000038 = 1.984038 ETH
+
+h3. Inactivity Penalty Quotients by Version
+
+|| Version || Inactivity Penalty Quotient || Value ||
+| Phase 0 | 2^26 | 67,108,864 |
+| Altair | 3 × 2^24 | 50,331,648 |
+| Bellatrix | 2^24 | 16,777,216 |
+
+h3. Inactivity Penalty Calculation (Code Implementation)
+
+{code:go}
+if helpers.IsInInactivityLeak(prevEpoch, finalizedEpoch) {
+    // Base penalty
+    p += baseRewardsPerEpoch*br - proposerReward
+    
+    // Additional penalty for non-participating validators
+    if !v.IsPrevEpochTargetAttester || v.IsSlashed {
+        finalityDelay := helpers.FinalityDelay(prevEpoch, finalizedEpoch)
+        p += vb * uint64(finalityDelay) / params.BeaconConfig().InactivityPenaltyQuotient
+    }
+}
+{code}
+
+h2. Implementation Details
+
+h3. Reward Processing Flow
+# *Precompute Phase*: Calculate all rewards and penalties
+# *Validation*: Ensure calculations are correct
+# *Application*: Update validator balances
+# *State Update*: Commit changes to state
+
+h3. Key Functions in Prysm
+* {{AttestationsDelta()}}: Calculates attestation rewards/penalties
+* {{ProposersDelta()}}: Calculates proposer rewards
+* {{ProcessSlashings()}}: Applies slashing penalties
+* {{BaseReward()}}: Calculates individual validator base reward
+
+h3. Eligibility Requirements
+{code:go}
+func EligibleForRewards(v *Validator) bool {
+    return v.IsActivePrevEpoch || (v.IsSlashed && !v.IsWithdrawableCurrentEpoch)
+}
+{code}
+
+h2. Network Parameters
+
+h3. Mainnet Configuration
+* *Base Reward Factor*: 64
+* *Base Rewards Per Epoch*: 4
+* *Proposer Reward Quotient*: 8
+* *Effective Balance Increment*: 1,000,000,000 Gwei
+* *Epochs Per Slashings Vector*: 8,192
+
+h3. Participation Weights (Altair+)
+* *Timely Source Weight*: 14/64
+* *Timely Target Weight*: 26/64
+* *Timely Head Weight*: 14/64
+* *Sync Reward Weight*: 2/64
+* *Proposer Weight*: 8/64
+
+h2. Comprehensive Reward/Penalty Examples
+
+h3. Complete Validator Reward Example
+
+*Scenario*: Optimal validator with 32 ETH in a healthy network
+
+*Given:*
+* EffectiveBalance = 32 ETH = 32,000,000,000 Gwei
+* TotalActiveBalance = 1,000,000 ETH = 1,000,000,000,000,000 Gwei
+* ParticipationRate = 100%
+* InclusionDistance = 1 (optimal)
+* Network Status = Healthy (no inactivity leak)
+
+*Calculations:*
+
+# *BaseReward* = (32,000,000,000 × 64) / (√1,000,000,000,000,000 × 4) = 16,190.86 Gwei = 0.00001619086 ETH
+
+# *Attestation Rewards:*
+## *SourceReward* = 16,190.86 × (14/64) × 1.0 = 3,541.75 Gwei = 0.00000354175 ETH
+## *TargetReward* = 16,190.86 × (26/64) × 1.0 = 6,577.60 Gwei = 0.00000657760 ETH
+## *HeadReward* = 16,190.86 × (14/64) × 1.0 = 3,541.75 Gwei = 0.00000354175 ETH
+## *TotalAttestationReward* = 13,661.10 Gwei = 0.00001366110 ETH
+
+# *Proposer Rewards* (if selected as proposer):
+## *ProposerReward* per attestation = 16,190.86 / 8 = 2,023.86 Gwei = 0.00000202386 ETH
+## If includes 100 attestations = 100 × 2,023.86 = 202,386 Gwei = 0.000202386 ETH
+
+# *TotalEpochReward* = 13,661.10 + 202,386 = 216,047.10 Gwei = 0.00021604710 ETH
+
+h3. Penalty Scenario Example
+
+*Scenario*: Validator with poor performance
+
+*Given:*
+* EffectiveBalance = 32 ETH = 32,000,000,000 Gwei
+* Missing attestations = 20% of time
+* Late attestations = 30% of time (InclusionDistance = 3)
+* Wrong votes = 5% of time
+
+*Calculations:*
+
+# *BaseReward* = 16,190.86 Gwei = 0.00001619086 ETH
+
+# *Attestation Penalties:*
+## *MissingAttestationPenalty* = 16,190.86 × 0.2 = 3,238.17 Gwei = 0.00000323817 ETH
+## *LateAttestationPenalty* = 16,190.86 × 0.3 × (1 - 1/3) = 3,238.17 Gwei = 0.00000323817 ETH
+## *WrongVotePenalty* = 16,190.86 × 0.05 = 809.54 Gwei = 0.00000080954 ETH
+## *TotalAttestationPenalty* = 7,285.88 Gwei = 0.00000728588 ETH
+
+# *NetAttestationReward* = 13,661.10 - 7,285.88 = 6,375.22 Gwei = 0.00000637522 ETH
+
+h3. Slashing Scenario Example
+
+*Scenario*: Validator slashed for double signing
+
+*Given:*
+* EffectiveBalance = 32 ETH
+* Network: Bellatrix era
+* TotalSlashings in period = 500 ETH
+* TotalActiveBalance = 1,000,000 ETH
+
+*Calculations:*
+
+# *ImmediateSlashingPenalty* = 32 / 32 = 1 ETH
+
+# *ProportionalSlashingPenalty:*
+## *MinSlashing* = min(500 × 3, 1,000,000) = 1,500 ETH
+## *ProportionalPenalty* = (32 / 1) × 1,500 / 1,000,000 × 1 = 0.048 ETH
+
+# *TotalSlashingPenalty* = 1 + 0.048 = 1.048 ETH
+
+# *Whistleblower Rewards:*
+## *WhistleblowerReward* = 1.048 / 512 = 0.002 ETH
+## *ProposerReward* = 1.048 / 8 = 0.131 ETH
+## *NetWhistleblowerReward* = 0.002 - 0.131 = -0.129 ETH
+
+h2. Best Practices
+
+h3. For Validators
+# *Maintain High Uptime*: Ensure 99%+ availability
+# *Monitor Network*: Stay informed about network conditions
+# *Avoid Slashing*: Never run multiple validator instances
+# *Optimize Inclusion*: Use efficient attestation strategies
+
+h3. For Node Operators
+# *Redundant Infrastructure*: Multiple backup systems
+# *Monitoring*: Real-time alerts for validator performance
+# *Security*: Protect validator keys and infrastructure
+# *Updates*: Keep client software current
+
+h3. Economic Considerations
+* *Expected Returns*: ~4-5% annually for optimal performance
+* *Risk Factors*: Slashing can result in significant losses
+* *Costs*: Infrastructure and operational expenses
+* *Exit Strategy*: Plan for validator withdrawal
+
+h3. Formula Summary
+
+h4. Core Formulas
+{code}
+BaseReward = (EffectiveBalance × BaseRewardFactor) / (√TotalActiveBalance × BaseRewardsPerEpoch)
+AttestationReward = BaseReward × Weight × ParticipationRate / WeightDenominator
+ProposerReward = BaseReward / ProposerRewardQuotient
+MissingAttestationPenalty = BaseReward
+InactivityPenalty = (BaseRewardsPerEpoch × BaseReward) - ProposerReward + (ValidatorBalance × FinalityDelay / InactivityPenaltyQuotient)
+SlashingPenalty = EffectiveBalance / SlashingQuotient + (EffectiveBalance / EffectiveBalanceIncrement) × MinSlashing / TotalActiveBalance × EffectiveBalanceIncrement
+{code}
+
+Where:
+* EffectiveBalance = Validator effective balance
+* TotalActiveBalance = Total active balance
+* BaseReward = Base reward
+* ValidatorBalance = Validator balance
+* FinalityDelay = Finality delay
+* InactivityPenaltyQuotient = Inactivity penalty quotient
+* SlashingQuotient = Slashing quotient
+* MinSlashing = Minimum slashing amount
+
+h2. Conclusion
+
+Ethereum's PoS reward and penalty system creates strong economic incentives for validators to act honestly and participate actively in network consensus. The system balances rewards for good behavior with penalties for malicious or negligent actions, ensuring the security and decentralization of the Ethereum network.
+
+Understanding these mechanisms is crucial for validators, node operators, and anyone interested in Ethereum's consensus mechanism. The implementation in Prysm provides a robust and efficient system for processing these rewards and penalties while maintaining the security guarantees of the Ethereum protocol.
+
+----
+
+*This document is based on the Prysm implementation of Ethereum's Proof-of-Stake consensus mechanism. For the most up-to-date information, refer to the official Ethereum specification and the Prysm codebase.*
